@@ -95,7 +95,7 @@ k2.metric("Median rating", f"{filtered['vote_average'].median():.1f}/10" if filt
 k3.metric("Total recorded revenue", money(filtered["revenue"].sum(min_count=1)))
 k4.metric("Median runtime", f"{filtered['runtime'].median():.0f} min" if filtered["runtime"].notna().any() else "N/A")
 
-analytics_tab, discover_tab, predict_tab, model_tab, data_tab = st.tabs(["📊 Analytics", "🔎 Movie explorer", "💰 Revenue predictor", "🧪 Model evaluation", "🧹 Data & cleaning"])
+analytics_tab, discover_tab, predict_tab, model_tab, data_tab, upload_tab = st.tabs(["📊 Analytics", "🔎 Movie explorer", "💰 Revenue predictor", "🧪 Model evaluation", "🧹 Data & cleaning", "📂 Upload & Analyze"])
 
 with analytics_tab:
     st.subheader("Patterns across the movie catalogue")
@@ -189,3 +189,85 @@ with data_tab:
 
 st.markdown("---")
 st.caption("CineScope • Educational portfolio project • Revenue estimates depend on the model's training data and feature quality.")
+
+with upload_tab:
+    st.subheader("Analyze your own dataset")
+    st.caption("Upload a CSV or Excel file to explore its structure, data quality, summary statistics, and charts. Your uploaded file is analyzed in this session and is not added to the movie revenue model.")
+    uploaded = st.file_uploader("Choose a dataset", type=["csv", "xlsx"], key="custom_dataset_upload")
+    if uploaded is not None:
+        try:
+            suffix = Path(uploaded.name).suffix.lower()
+            if suffix == ".csv":
+                try:
+                    custom_df = pd.read_csv(uploaded)
+                except UnicodeDecodeError:
+                    uploaded.seek(0)
+                    custom_df = pd.read_csv(uploaded, encoding="latin1")
+            else:
+                custom_df = pd.read_excel(uploaded)
+        except Exception as exc:
+            st.error(f"Could not read this file: {exc}")
+            custom_df = None
+
+        if custom_df is not None:
+            st.markdown("### Dataset overview")
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Rows", f"{custom_df.shape[0]:,}")
+            m2.metric("Columns", f"{custom_df.shape[1]:,}")
+            m3.metric("Duplicate rows", f"{int(custom_df.duplicated().sum()):,}")
+            missing_total = int(custom_df.isna().sum().sum())
+            m4.metric("Missing cells", f"{missing_total:,}")
+
+            st.markdown("### Preview")
+            st.dataframe(custom_df.head(100), use_container_width=True, hide_index=True)
+
+            st.markdown("### Data quality")
+            quality = pd.DataFrame({
+                "Column": custom_df.columns.astype(str),
+                "Data type": custom_df.dtypes.astype(str).values,
+                "Missing values": custom_df.isna().sum().values,
+                "Missing (%)": (custom_df.isna().mean().mul(100).round(2)).values,
+                "Unique values": custom_df.nunique(dropna=True).values,
+            })
+            st.dataframe(quality, use_container_width=True, hide_index=True)
+
+            numeric_cols = custom_df.select_dtypes(include=np.number).columns.tolist()
+            categorical_cols = custom_df.select_dtypes(exclude=np.number).columns.tolist()
+
+            if numeric_cols:
+                st.markdown("### Numeric summary")
+                st.dataframe(custom_df[numeric_cols].describe().T, use_container_width=True)
+
+                st.markdown("### Numeric relationships")
+                if len(numeric_cols) >= 2:
+                    corr = custom_df[numeric_cols].corr(numeric_only=True)
+                    st.plotly_chart(px.imshow(corr, text_auto=".2f", aspect="auto",
+                                               title="Correlation matrix", template="plotly_dark",
+                                               color_continuous_scale="RdBu_r"), use_container_width=True)
+                chart_col = st.selectbox("Choose a numeric column", numeric_cols, key="custom_numeric_chart")
+                chart_values = pd.to_numeric(custom_df[chart_col], errors="coerce").dropna()
+                if not chart_values.empty:
+                    st.plotly_chart(px.histogram(x=chart_values, nbins=30, title=f"Distribution of {chart_col}",
+                                                 labels={"x": chart_col}, template="plotly_dark"),
+                                    use_container_width=True)
+            else:
+                st.info("No numeric columns were detected, so numeric summaries and correlation charts are unavailable.")
+
+            if categorical_cols:
+                st.markdown("### Categorical overview")
+                cat_col = st.selectbox("Choose a categorical column", categorical_cols, key="custom_cat_chart")
+                top_values = custom_df[cat_col].fillna("(missing)").astype(str).value_counts().head(20)
+                cat_plot = top_values.rename_axis(cat_col).reset_index(name="Count")
+                st.plotly_chart(px.bar(cat_plot, x="Count", y=cat_col, orientation="h",
+                                       title=f"Top values in {cat_col}", template="plotly_dark"),
+                                use_container_width=True)
+
+            st.markdown("### Download")
+            st.caption("Optionally remove duplicate rows and download a cleaned copy. Missing values are left unchanged.")
+            remove_duplicates = st.checkbox("Remove duplicate rows in downloaded copy", value=False,
+                                            key="custom_remove_duplicates")
+            cleaned_df = custom_df.drop_duplicates() if remove_duplicates else custom_df
+            st.download_button("Download dataset as CSV", data=cleaned_df.to_csv(index=False).encode("utf-8"),
+                               file_name=f"{Path(uploaded.name).stem}_analyzed.csv", mime="text/csv")
+    else:
+        st.info("Upload a CSV or Excel file above to begin the analysis.")
