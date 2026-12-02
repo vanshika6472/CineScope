@@ -1,0 +1,15 @@
+Problem,Records,Action,Reason
+Duplicate rows,0,Removed,Avoid repeated records
+budget nonpositive,1037,Set to missing,Likely unreported or invalid values
+revenue nonpositive,1427,Set to missing,Likely unreported or invalid values
+runtime nonpositive,35,Set to missing,Likely unreported or invalid values
+homepage missing,3091,Fill with empty string,Optional text metadata
+tagline missing,844,Fill with empty string,Optional text metadata
+overview missing,3,Fill with empty string,Optional text metadata
+Missing runtime,37,Retain; impute in model pipeline,Avoid using test data to fit imputer
+Missing release date,1,Retain as missing,Do not invent release dates
+genres JSON,4803,Extract names,Enable analysis of categories
+keywords JSON,4803,Extract names,Enable analysis of categories
+production_companies JSON,4803,Extract names,Enable analysis of categories
+production_countries JSON,4803,Extract names,Enable analysis of categories
+spoken_languages JSON,4803,Extract names,Enable analysis of categories
